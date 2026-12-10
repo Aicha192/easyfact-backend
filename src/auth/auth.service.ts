@@ -8,10 +8,10 @@ import { randomBytes, createHash } from 'crypto';
 @Injectable()
 export class AuthService {
   constructor(
-  private readonly jwtService: JwtService,
-  private readonly prisma: PrismaService,
-  private readonly mailService: MailService,
-) {}
+    private readonly jwtService: JwtService,
+    private readonly prisma: PrismaService,
+    private readonly mailService: MailService,
+  ) {}
 
   async login(email: string, password: string) {
     const user = await this.prisma.user.findUnique({
@@ -24,10 +24,7 @@ export class AuthService {
       return null;
     }
 
-    const passwordCorrect = await bcrypt.compare(
-      password,
-      user.password,
-    );
+    const passwordCorrect = await bcrypt.compare(password, user.password);
 
     if (!passwordCorrect) {
       return null;
@@ -61,9 +58,7 @@ export class AuthService {
     password: string,
   ) {
     const existingUser = await this.prisma.user.findUnique({
-      where: {
-        email,
-      },
+      where: { email },
     });
 
     if (existingUser) {
@@ -72,117 +67,124 @@ export class AuthService {
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    const result = await this.prisma.$transaction(async (tx) => {
-      const entreprise = await tx.entreprise.create({
-        data: {
-          nom: nom,
-          email: email,
-          telephone: telephone,
-          adresse: '',
-        },
-      });
+    try {
+      const result = await this.prisma.$transaction(async (tx) => {
+        const entreprise = await tx.entreprise.create({
+          data: {
+            nom,
+            email,
+            telephone,
+            adresse: '',
+          },
+        });
 
-      const user = await tx.user.create({
-        data: {
-          nom,
-          email,
-          telephone,
-          password: hashedPassword,
-          role: 'Administrateur',
-          entrepriseId: entreprise.id,
-        },
+        const user = await tx.user.create({
+          data: {
+            nom,
+            email,
+            telephone,
+            password: hashedPassword,
+            role: 'Administrateur',
+            entrepriseId: entreprise.id,
+          },
+        });
+
+        return { entreprise, user };
       });
 
       return {
-        entreprise,
-        user,
+        id: result.user.id,
+        nom: result.user.nom,
+        email: result.user.email,
+        telephone: result.user.telephone,
+        role: result.user.role,
+        avatar: result.user.avatar,
+        entrepriseId: result.user.entrepriseId,
       };
+    } catch (error: unknown) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === 'P2002'
+      ) {
+        return null;
+      }
+
+      throw error;
+    }
+  }
+
+  async forgotPassword(email: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { email },
     });
 
-    return {
-      id: result.user.id,
-      nom: result.user.nom,
-      email: result.user.email,
-      telephone: result.user.telephone,
-      role: result.user.role,
-      avatar: result.user.avatar,
-      entrepriseId: result.user.entrepriseId,
-    };
-  }
-  async forgotPassword(email: string) {
-  const user = await this.prisma.user.findUnique({
-    where: { email },
-  });
+    // Réponse volontairement générique pour éviter
+    // de révéler si l'adresse e-mail existe.
+    if (!user) {
+      return;
+    }
 
-  console.log('FORGOT PASSWORD - requested email:', JSON.stringify(email));
-console.log(
-  'FORGOT PASSWORD - user:',
-  user ? user.email : 'NOT FOUND',
-);
+    const rawToken = randomBytes(32).toString('hex');
 
-  // Réponse volontairement générique pour éviter
-  // de révéler si l'adresse e-mail existe.
-  if (!user) {
-    return;
-  }
+    const hashedToken = createHash('sha256').update(rawToken).digest('hex');
 
-  const rawToken = randomBytes(32).toString('hex');
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
 
-  const hashedToken = createHash('sha256')
-    .update(rawToken)
-    .digest('hex');
-
-  const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
-
-  await this.prisma.user.update({
-    where: { id: user.id },
-    data: {
-      resetPasswordToken: hashedToken,
-      resetPasswordExpires: expiresAt,
-    },
-  });
-
-  const frontendUrl = 'https://easyfact-chi.vercel.app';
-
-  const resetLink = `${frontendUrl}/reset-password?token=${rawToken}`;
-
-  console.log('FORGOT PASSWORD - sending email to:', user.email);
-
-  await this.mailService.sendPasswordResetEmail(
-    user.email,
-    resetLink,
-  );
-}
-
-async resetPassword(token: string, password: string) {
-  const hashedToken = createHash('sha256')
-    .update(token)
-    .digest('hex');
-
-  const user = await this.prisma.user.findFirst({
-    where: {
-      resetPasswordToken: hashedToken,
-      resetPasswordExpires: {
-        gt: new Date(),
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        resetPasswordToken: hashedToken,
+        resetPasswordExpires: expiresAt,
       },
-    },
-  });
+    });
 
-  if (!user) {
-    return false;
+    const frontendUrl = 'https://easyfact-chi.vercel.app';
+
+    const resetLink = `${frontendUrl}/reset-password?token=${rawToken}`;
+
+   try {
+  await this.mailService.sendPasswordResetEmail(user.email, resetLink);
+} catch {
+  // Si l'envoi échoue, on invalide le jeton créé.
+  try {
+    await this.prisma.user.updateMany({
+      where: {
+        id: user.id,
+        resetPasswordToken: hashedToken,
+      },
+      data: {
+        resetPasswordToken: null,
+        resetPasswordExpires: null,
+      },
+    });
+  } catch {
+    // Le jeton brut n'a pas été transmis à l'utilisateur.
+  }
+}
   }
 
-  const hashedPassword = await bcrypt.hash(password, 10);
+  async resetPassword(token: string, password: string) {
+    const hashedToken = createHash('sha256').update(token).digest('hex');
 
-  await this.prisma.user.update({
-    where: { id: user.id },
-    data: {
-      password: hashedPassword,
-      resetPasswordToken: null,
-      resetPasswordExpires: null,
-    },
-  });
+    const hashedPassword = await bcrypt.hash(password, 10);
 
-  return true;
-}
+    const result = await this.prisma.user.updateMany({
+      where: {
+        resetPasswordToken: hashedToken,
+        resetPasswordExpires: {
+          gt: new Date(),
+        },
+      },
+      data: {
+        password: hashedPassword,
+        passwordChangedAt: new Date(),
+        resetPasswordToken: null,
+        resetPasswordExpires: null,
+      },
+    });
+
+    return result.count === 1;
+  }
 }

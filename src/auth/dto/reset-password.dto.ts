@@ -1,10 +1,13 @@
-import { IsString, MinLength } from 'class-validator';
+import { IsNotEmpty, IsString, IsByteLength, MaxLength } from 'class-validator';
 
 export class ResetPasswordDto {
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
   token!: string;
 
   @IsString()
-  @MinLength(8)
+  @IsNotEmpty()
+  @IsByteLength(8, 72)
   password!: string;
 }

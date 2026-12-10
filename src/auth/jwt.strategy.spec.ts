@@ -1,4 +1,3 @@
-
 jest.mock('../prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
@@ -36,11 +35,13 @@ describe('JwtStrategy', () => {
       email: 'utilisateur@example.com',
       role: 'ADMIN',
       entrepriseId: 6,
+      passwordChangedAt: new Date(Date.now() - 60000),
     });
 
     const result = await strategy.validate({
       sub: 6,
       email: 'ancien@example.com',
+      iat: Math.floor(Date.now() / 1000),
     });
 
     expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
@@ -50,6 +51,7 @@ describe('JwtStrategy', () => {
         email: true,
         role: true,
         entrepriseId: true,
+        passwordChangedAt: true,
       },
     });
 
@@ -68,6 +70,7 @@ describe('JwtStrategy', () => {
       strategy.validate({
         sub: 999,
         email: 'inexistant@example.com',
+        iat: Math.floor(Date.now() / 1000),
       }),
     ).rejects.toThrow(UnauthorizedException);
   });
@@ -84,6 +87,24 @@ describe('JwtStrategy', () => {
       strategy.validate({
         sub: 6,
         email: 'utilisateur@example.com',
+        iat: Math.floor(Date.now() / 1000),
+      }),
+    ).rejects.toThrow(UnauthorizedException);
+  });
+  it('doit refuser un ancien token après un changement de mot de passe', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({
+      id: 6,
+      email: 'utilisateur@example.com',
+      role: 'ADMIN',
+      entrepriseId: 6,
+      passwordChangedAt: new Date(Date.now() - 60000),
+    });
+
+    await expect(
+      strategy.validate({
+        sub: 6,
+        email: 'utilisateur@example.com',
+        iat: Math.floor(Date.now() / 1000) - 120,
       }),
     ).rejects.toThrow(UnauthorizedException);
   });

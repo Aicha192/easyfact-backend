@@ -1,8 +1,4 @@
-
-import {
-  Injectable,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
@@ -27,10 +23,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  async validate(payload: {
-    sub: number;
-    email: string;
-  }) {
+  async validate(payload: { sub: number; email: string; iat: number }) {
     const user = await this.prisma.user.findUnique({
       where: {
         id: payload.sub,
@@ -40,12 +33,19 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         email: true,
         role: true,
         entrepriseId: true,
+        passwordChangedAt: true,
       },
     });
 
     if (!user || user.entrepriseId == null) {
       throw new UnauthorizedException(
         'Utilisateur invalide ou sans entreprise associée',
+      );
+    }
+
+    if (payload.iat < Math.floor(user.passwordChangedAt.getTime() / 1000)) {
+      throw new UnauthorizedException(
+        'Session expirée. Veuillez vous reconnecter.',
       );
     }
 

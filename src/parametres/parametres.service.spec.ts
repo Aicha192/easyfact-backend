@@ -1,4 +1,3 @@
-
 jest.mock('../prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
@@ -12,9 +11,12 @@ describe('ParametresService - isolation des entreprises', () => {
 
   const prismaMock = {
     parametres: {
-      findFirst: jest.fn(),
+      findUnique: jest.fn(),
       update: jest.fn(),
       create: jest.fn(),
+    },
+    entreprise: {
+      findUnique: jest.fn(),
     },
   };
 
@@ -49,7 +51,7 @@ describe('ParametresService - isolation des entreprises', () => {
   });
 
   it('récupère uniquement les paramètres de l’entreprise connectée', async () => {
-    prismaMock.parametres.findFirst.mockResolvedValue({
+    prismaMock.parametres.findUnique.mockResolvedValue({
       id: 1,
       ...parametresData,
       entrepriseId: 6,
@@ -57,14 +59,13 @@ describe('ParametresService - isolation des entreprises', () => {
 
     await service.getParametres(6);
 
-    expect(prismaMock.parametres.findFirst).toHaveBeenCalledWith({
+    expect(prismaMock.parametres.findUnique).toHaveBeenCalledWith({
       where: { entrepriseId: 6 },
-      orderBy: { id: 'asc' },
     });
   });
 
   it('met à jour les paramètres existants de l’entreprise connectée', async () => {
-    prismaMock.parametres.findFirst.mockResolvedValue({
+    prismaMock.parametres.findUnique.mockResolvedValue({
       id: 1,
       entrepriseId: 6,
     });
@@ -88,7 +89,7 @@ describe('ParametresService - isolation des entreprises', () => {
   });
 
   it('crée les paramètres en les associant à l’entreprise connectée lorsqu’ils sont absents', async () => {
-    prismaMock.parametres.findFirst.mockResolvedValue(null);
+    prismaMock.parametres.findUnique.mockResolvedValue(null);
 
     prismaMock.parametres.create.mockResolvedValue({
       id: 2,

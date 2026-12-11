@@ -1,3 +1,4 @@
+
 import { ConfigModule } from '@nestjs/config';
 import { Module } from '@nestjs/common';
 import { AppController } from './app.controller';
@@ -10,13 +11,41 @@ import { AuthModule } from './auth/auth.module';
 import { ProformasModule } from './proformas/proformas.module';
 import { ParametresModule } from './parametres/parametres.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { APP_GUARD } from '@nestjs/core';
+import {
+  ThrottlerGuard,
+  ThrottlerModule,
+} from '@nestjs/throttler';
+import { getThrottlerTracker } from './common/utils/throttler-tracker';
 
 @Module({
-  imports: [ConfigModule.forRoot({
-  isGlobal: true,
-}),
-    UsersModule, ClientsModule, FacturesModule, ProduitsModule, AuthModule, ProformasModule, ParametresModule, PrismaModule],
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+    }),
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60000,
+        limit: 100,
+        getTracker: (req) => getThrottlerTracker(req),
+      },
+    ]),
+    UsersModule,
+    ClientsModule,
+    FacturesModule,
+    ProduitsModule,
+    AuthModule,
+    ProformasModule,
+    ParametresModule,
+    PrismaModule,
+  ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+  ],
 })
 export class AppModule {}

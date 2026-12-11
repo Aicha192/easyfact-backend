@@ -148,6 +148,7 @@ model User {
   email                String      @unique
   telephone            String
   password             String
+  passwordChangedAt DateTime @default(now())
   resetPasswordToken   String?
   resetPasswordExpires DateTime?
   role                 String

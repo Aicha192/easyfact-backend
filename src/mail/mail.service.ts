@@ -11,7 +11,7 @@ export class MailService {
   private readonly resend: Resend;
 
   constructor(private readonly configService: ConfigService) {
-    const apiKey = this.configService.get<string>('RESEND_API_KEY');
+    const apiKey = this.configService.get<string>('RESEND_API_KEY')?.trim();
 
     if (!apiKey) {
       throw new Error('RESEND_API_KEY est manquant dans la configuration.');
